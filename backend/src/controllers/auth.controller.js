@@ -2,6 +2,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import {ApiError} from "../utils/ApiError.js"
 import { User, User} from "../models/user.model.js"
 import { ApiResponse } from "../utils/ApiResponse.js";
+import app from "../app.js";
 
 const generateAccessAndRefreshTokens=async(userId)=>{
     try {
@@ -208,7 +209,7 @@ const changeCurrentPassword=asyncHandler(async(req, res)=>{
 })
 
 const updateAccountDetails = asyncHandler(async(req,res)=>{
-    const(fullName, email)=req.body;
+    const {fullName, email}=req.body;
 
     if(!fullName || !email){
         throw new ApiError(400, "All fields are required");
@@ -235,7 +236,28 @@ const updateAccountDetails = asyncHandler(async(req,res)=>{
     );
 })
 
-export {registerUser, loginUser, logoutUser, refreshAccessToken, getCurrentUser, changeCurrentPassword, updateAccountDetails};
+const getAllSupportEngineers = asyncHandler(async (req, res) => {
+    if(req.user.role !== "Admin"){
+        throw new ApiError(403, "Only admin can view support engineers");
+    }
+
+    const supportEngineers = await User.find({
+        role: "Support Engineer"
+    }).select("fullName email")
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            supportEngineers,
+            "Support engineers fetched successfully"
+        )
+    )
+})
+
+
+
+
+export {registerUser, loginUser, logoutUser, refreshAccessToken, getCurrentUser, changeCurrentPassword, updateAccountDetails, getAllSupportEngineers};
 
 
 

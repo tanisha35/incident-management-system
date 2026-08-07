@@ -1,0 +1,327 @@
+import { asyncHandler } from "../utils/asyncHandler";
+import { ApiError } from "../utils/ApiError";
+import { ApiResponse } from "../utils/ApiResponse";
+import { Ticket } from "../models/ticket.model";
+import app from "../app";
+import { User } from "../models/user.model";
+
+const createTicket = asyncHandler(async(req, res)=>{
+    const {title, description, category} = req.body;
+
+    if([title, description,].some((field)=>!field || field.trim()==="")){
+        throw new ApiError(400, "Title and Description are required");
+    }
+
+    const existingTicket = await Ticket.findOne({
+        createdBy: req.user._id,
+        title: title.trim(),
+        status:{
+            $in:["Open", "In Progress"]
+        }
+    });
+
+    if(existingTicket){
+        throw new ApiError(409, "You already have an active ticket for this issue");
+    }
+    const ticket = await Ticket.create({
+        title: title.trim(),
+        description: description.trim(),
+        category,
+        createdBy:req.user._id
+    });
+
+    if(!ticket){
+        throw new ApiError(500,"Something went wrong while creating the ticket");
+    }
+
+    return res.status(201).json(
+        new ApiResponse(
+            201,
+            ticket,
+            "Ticket created successfully"
+        )
+    );
+})
+
+const getAllTickets = asyncHandler(async(req,res)=>{
+    let tickets;
+
+    if(req.user.role==="Customer"){
+        tickets = await Ticket.find({
+            createdBy: req.user._id
+        })
+        .populate("createdBy", "fullName email")
+        .populate("assignedTo", "fullName email")
+    }
+
+    else if(req.user.role==="Support Engineer"){
+        tickets = await Ticket.find({
+            $or:[
+                {assignedTo: req.user._id},
+                {assignedTo: null}
+            ]
+        })
+        .populate("createdBy", "fullName email")
+        .populate("assignedTo", "fullName email")
+    }
+    else if (req.user.role === "Admin") {
+
+        tickets = await Ticket.find()
+        .populate("createdBy", "fullName email")
+        .populate("assignedTo", "fullName email");
+
+    }
+
+    else {
+        throw new ApiError(403, "Unauthorized role");
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            tickets,
+            "Tickets fetched successfully"
+        )
+    );
+
+})
+
+const getTicketById = asyncHandler(async(req,res)=>{
+    const {ticketId}=req.params
+    const ticket=await Ticket.findById(ticketId)
+        .populate("createdBy", "fullName email")
+        .populate("assignedTo", "fullName email");
+    if(!ticket){
+        throw new ApiError(404, "Ticket not found");
+    }
+
+    if(req.user.role === "Customer" && ticket.createdBy._id.toString() !==req.user._id.toString()){
+        throw new ApiError(403, "You are not authorised to view this ticket");
+    }
+
+    else if(req.user.role==="Support Engineer" && ticket.assignedTo && ticket.assignedTo._id.toString()!==req.user._id.toString()){
+        throw new ApiError(403, "You are not authorised to view this ticket");
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            ticket,
+            "Ticket fetched successfully"
+        )
+    );
+})
+
+const updateTicketDetails = asyncHandler(async (req, res) => {
+
+    const { ticketId } = req.params;
+    const { title, description, category } = req.body;
+
+    const ticket = await Ticket.findById(ticketId);
+
+    if (!ticket) {
+        throw new ApiError(404, "Ticket not found");
+    }
+
+    if (req.user.role !== "Customer") {
+        throw new ApiError(
+            403,
+            "Only customers can update ticket details"
+        );
+    }
+
+    if (ticket.createdBy.toString() !== req.user._id.toString()) {
+        throw new ApiError(
+            403,
+            "You are not authorised to update this ticket"
+        );
+    }
+
+    if (ticket.status !== "Open") {
+        throw new ApiError(
+            400,
+            "Only open tickets can be updated"
+        );
+    }
+
+    if (title) {
+        ticket.title = title.trim();
+    }
+
+    if (description) {
+        ticket.description = description.trim();
+    }
+
+    if (category) {
+        ticket.category = category;
+    }
+
+    await ticket.save();
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            ticket,
+            "Ticket updated successfully"
+        )
+    );
+
+});
+
+const assignTicket = asyncHandler(async (req, res) => {
+    const {ticketId}=req.params;
+    const {assignedTo} = req.body;
+
+    if(req.user.role !== "Admin"){
+        throw new ApiError(403, "Only admin can assign tickets");
+    }
+
+    const ticket=await Ticket.findById(ticketId);
+    if(!ticket){
+        throw new ApiError(404, "Ticket not found");       
+    }
+
+    if(ticket.assignedTo){
+        throw new ApiError(400, "Ticket is already assigned");
+    }
+
+    const eng=await User.findById(assignedTo);
+
+    if(!eng){
+        throw new ApiError(404, "Support engineer not found");
+    }
+
+    if(eng.role!=="Support Engineer"){
+        throw new ApiError(400, "Ticket can only be assigned to a Support Engineer");
+    }
+
+    ticket.assignedTo = eng._id;
+    ticket.status="In Progress";
+
+    await ticket.save();
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            ticket,
+            "Ticket assigned successfully"
+        )
+    );
+
+
+})
+
+const updateTicketPriority = asyncHandler(async (req, res) => {
+    const {ticketId} = req.params;
+    const {priority} = req.body;
+
+    const allowedPriorities=[
+        "Low",
+        "Medium",
+        "High",
+        "Critical"
+    ];
+
+    if(!allowedPriorities.includes(priority)){
+        throw new ApiError(400, "Invalid Priority");
+    }
+
+    const ticket = await Ticket.findById(ticketId);
+    if(!ticket){
+        throw new ApiError(404, "Ticket not found");
+    }
+
+    if(req.user.role !== "Support Engineer" && req.user.role!=="Admin"){
+        throw new ApiError(403, "You are not authorised to change priority");
+    }
+
+    if(req.user.role === "Support Engineer"){
+        if(!ticket.assignedTo){
+            throw new ApiError(400, "Ticket is not assigned yet");
+        }
+
+        if(ticket.assignedTo.toString()!== req.user._id.toString()){
+            throw new ApiError(403, "you are not assigned to this ticket");
+        }
+    }
+
+    if (ticket.priority === priority) {
+    throw new ApiError(
+        400,
+        "Ticket already has this priority"
+    );
+}
+
+    ticket.priority=priority;
+    await ticket.save();
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            ticket,
+            "Priority updated successfully"
+        )
+    )
+})
+
+
+const updateTicketStatus = asyncHandler(async (req, res) => {
+    const {ticketId}=req.params;
+    const {status}=req.body;
+
+    const allowedStatus = ["Open", "In Progress", "Resolved", "Closed"];
+
+    if(!allowedStatus.includes(status)){
+        throw new ApiError(400, "Invalid status");
+    }
+
+    const ticket=await Ticket.findById(ticletId);
+    if(!ticket){
+        throw new ApiError(404, "Ticket not found");
+    }
+
+    if(req.user.role!=="Support Engineer" && req.user.role!=="Admin"){
+        throw new ApiError(403, "You are not authorised to update ticket status");
+    }
+
+    if(req.user.role==="Support Engineer"){
+        if(!ticket.assignedTo){
+            throw new ApiError(400, "Ticket is not assigned yet");
+        }
+
+        if(ticket.assignedTo.toString()!==req.user._id.toString()){
+            throw new ApiError(403, "You are not assigned to this ticket");
+        }
+    }
+
+    const validTransitions ={
+        "Open": ["In Progress"],
+        "In Progress": ["Resolved"],
+        "Resolved": ["Closed"],
+        "Closed": []
+
+    }
+
+    if (ticket.status === status) {
+        throw new ApiError(400, "Ticket already has this status");
+    }
+
+    if(!validTransitions[ticket.status].includes(status)){
+        throw new ApiError(400, `Cannot change status from ${ticket.status} to ${status}` )
+    }
+
+    ticket.status=status;
+
+    await ticket.save();
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            ticket,
+            "Ticket status updated successfully."
+        )
+    )
+
+})
+
+export {createTicket, getAllTickets, getTicketById, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus}
