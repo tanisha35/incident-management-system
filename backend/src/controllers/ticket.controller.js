@@ -1,9 +1,9 @@
-import { asyncHandler } from "../utils/asyncHandler";
-import { ApiError } from "../utils/ApiError";
-import { ApiResponse } from "../utils/ApiResponse";
-import { Ticket } from "../models/ticket.model";
-import app from "../app";
-import { User } from "../models/user.model";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { ApiError } from "../utils/ApiError.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
+import { Ticket } from "../models/ticket.model.js";
+import app from "../app.js";
+import { User } from "../models/user.model.js";
 
 const createTicket = asyncHandler(async(req, res)=>{
     const {title, description, category} = req.body;
@@ -324,4 +324,55 @@ const updateTicketStatus = asyncHandler(async (req, res) => {
 
 })
 
-export {createTicket, getAllTickets, getTicketById, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus}
+//STILL NEEDS TO BE OPTIMISED || CAN USE MONGODB AGGREGATION PIPELINE ($group)
+
+const getDashboardStats = asyncHandler(async (req, res) => {
+    let filter={};
+
+    if(req.user.role==="Customer"){
+        filter.createdBy=req.user._id;
+    }
+    else if (req.user.role === "Support Engineer") {
+        filter.assignedTo = req.user._id;
+    }
+
+    const totalTickets = await Ticket.countDocuments(filter);
+
+    const openTickets = await Ticket.countDocuments({
+        ...filter,
+        status: "Open"
+    });
+
+    const inProgressTickets = await Ticket.countDocuments({
+        ...filter,
+        status: "In Progress"
+    });
+
+    const resolvedTickets = await Ticket.countDocuments({
+        ...filter,
+        status: "Resolved"
+    });
+
+    const closedTickets = await Ticket.countDocuments({
+        ...filter,
+        status: "Closed"
+    });
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {
+                totalTickets,
+                openTickets,
+                inProgressTickets,
+                resolvedTickets,
+                closedTickets
+            },
+            "Dashboard statistics fetched successfully"
+        )
+    )
+
+})
+
+
+export {createTicket, getAllTickets, getTicketById, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus, getDashboardStats}
