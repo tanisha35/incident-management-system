@@ -69,7 +69,7 @@ const getTicketComments = asyncHandler(async(req, res) => {
         new ApiResponse(
             200,
             comments,
-            "Comments fetched successfully"
+            "Comments on the ticket fetched successfully"
         )
     );
 });
