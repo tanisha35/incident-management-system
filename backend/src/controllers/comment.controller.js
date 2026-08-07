@@ -42,4 +42,36 @@ const addComment = asyncHandler(async (req, res) => {
     );
 })
 
+const getTicketComments = asyncHandler(async(req, res) => {
+    const {ticketId} = req.params;
+    const ticket = await Ticket.findById(ticketId);
+
+    if(!ticket){
+        throw new ApiError(404, "Ticket not found");
+    }
+    //Customer
+    if(req.user.role === "Customer" && ticket.createdBy.toString()!==req.user._id.toString()){
+        throw new ApiError(403, "You are not authorised to view comments");
+    }
+
+    //Support Engineer
+    if(req.user.role === "Support Engineer" && ticket.assignedTo && ticket.assignedTo.toString()!==req.user._id.toString()){
+        throw new ApiError(403, "You are not authorised to view comments");
+    }
+
+    const comments = await Comment.find({
+        ticket:ticketId
+    })
+    .populate("user", "fullName email role")
+    .sort({createdAt:1});
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            comments,
+            "Comments fetched successfully"
+        )
+    );
+});
+
 export {addComment, getTicketComments};
