@@ -3,6 +3,12 @@ import { User } from "./user.model.js";
 
 const ticketSchema = new mongoose.Schema(
     {
+        ticketNumber: {
+            type: String,
+            unique: true,
+            required: true
+        },
+
         title:{
             type: String,
             required: true,
@@ -18,13 +24,13 @@ const ticketSchema = new mongoose.Schema(
         status:{
             type: String,
             enum: ["Open", "In Progress", "Resolved", "Closed"],
-            deafult: "Open"
+            default: "Open"
         },
 
         priority:{
             type: String,
             enum: ["Low", "Medium", "High", "Critical"],
-            priority: "Medium"
+            default: "Medium"
         },
 
         category:{
@@ -45,6 +51,8 @@ const ticketSchema = new mongoose.Schema(
             default: null
 
         },
+
+        
 
     },
     {

@@ -1,12 +1,12 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import {ApiError} from "../utils/ApiError.js"
-import { User, User} from "../models/user.model.js"
+import { User} from "../models/user.model.js"
 import { ApiResponse } from "../utils/ApiResponse.js";
-import app from "../app.js";
+import jwt from "jsonwebtoken"
 
 const generateAccessAndRefreshTokens=async(userId)=>{
     try {
-        const user=await User.findOne(userId);
+        const user=await User.findById(userId);
 
         const accessToken=user.generateAccessToken();
         const refreshToken=user.generateRefreshToken();
@@ -33,6 +33,18 @@ const registerUser=asyncHandler(async(req, res)=>{
         throw new ApiError(400, "All fields are required");
     }
 
+    const allowedRoles= [
+        "Customer",
+        "Support Engineer",
+        "Admin"
+    ];
+
+    if(!allowedRoles.includes(role)){
+        throw new ApiError(400, "Invalid role");
+    }
+
+    
+
     const existingUser=await User.findOne({email:email.toLowerCase()})
     if(existingUser){
         throw new ApiError(409, "User with email already exists");
@@ -44,6 +56,7 @@ const registerUser=asyncHandler(async(req, res)=>{
         password,
         role
     })
+
 
     const createdUser=await User.findById(user._id).select("-password -refreshToken");
 
@@ -62,9 +75,9 @@ const registerUser=asyncHandler(async(req, res)=>{
 });
 
 
-const loginUser = async((req,res)=>{
+const loginUser = asyncHandler(async(req,res)=>{
     const {email, password} = req.body;
-    if([email, passowrd].some((field)=>!field || field.trim()==="")){
+    if([email, password].some((field)=>!field || field.trim()==="")){
         throw new ApiError(400, "Email and password are required");
     }
 
@@ -91,7 +104,7 @@ const loginUser = async((req,res)=>{
         secure:true,
     }
 
-    return res.status(200).cookie("acceessToken", accessToken, options)
+    return res.status(200).cookie("accessToken", accessToken, options)
     .cookie("refreshToken", refreshToken, options)
     .json(
         new ApiResponse(200,
@@ -118,7 +131,7 @@ const logoutUser = asyncHandler(async(req,res)=>{
     )
 
     const options={
-        httpsOnly: true,
+        httpOnly: true,
         secure: true
     }
 
@@ -142,7 +155,7 @@ const refreshAccessToken=asyncHandler(async(req, res)=>{
 
         const user=await User.findById(decodedToken?._id);
         if(!user){
-            throw new ApiError(420, "Invalid refresh Token");
+            throw new ApiError(401, "Invalid refresh Token");
         }
 
        if(incomingRefreshToken!=user.refreshToken){
@@ -150,7 +163,7 @@ const refreshAccessToken=asyncHandler(async(req, res)=>{
        }
 
        const options={
-        httpsOnly: true,
+        httpOnly: true,
         secure: true,
        };
 
@@ -213,6 +226,15 @@ const updateAccountDetails = asyncHandler(async(req,res)=>{
 
     if(!fullName || !email){
         throw new ApiError(400, "All fields are required");
+    }
+
+    const existingUser = await User.findOne({
+        email: email.toLowerCase(),
+        _id: { $ne: req.user._id }
+    });
+
+    if(existingUser) {
+        throw new ApiError(409, "Email already exists");
     }
 
     const user=await User.findByIdAndUpdate(

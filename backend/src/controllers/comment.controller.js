@@ -5,14 +5,17 @@ import { Ticket } from "../models/ticket.model.js";
 import { Comment } from "../models/comment.model.js";
 
 const addComment = asyncHandler(async (req, res) => {
-    const {ticketId} = req.params;
+    const {ticketNumber} = req.params;
     const {message} = req.body;
 
     if(!message || message.trim()===""){
         throw new ApiError(400, "Comment cannot be empty");
     }
 
-    const ticket = await Ticket.findById(ticketId);
+    const ticket = await Ticket.findOne({
+        ticketNumber
+    });
+
     if(!ticket){
         throw new ApiError(404, "Ticket not found");
     }
@@ -43,8 +46,10 @@ const addComment = asyncHandler(async (req, res) => {
 })
 
 const getTicketComments = asyncHandler(async(req, res) => {
-    const {ticketId} = req.params;
-    const ticket = await Ticket.findById(ticketId);
+    const {ticketNumber} = req.params;
+    const ticket = await Ticket.findOne({
+        ticketNumber
+    });
 
     if(!ticket){
         throw new ApiError(404, "Ticket not found");
@@ -60,7 +65,7 @@ const getTicketComments = asyncHandler(async(req, res) => {
     }
 
     const comments = await Comment.find({
-        ticket:ticketId
+        ticket:ticket._id
     })
     .populate("user", "fullName email role")
     .sort({createdAt:1});

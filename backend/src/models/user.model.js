@@ -25,8 +25,8 @@ const userSchema=new mongoose.Schema(
 
         role: {
             type: String,
-            enum: ["customer", "supportEngineer", "admin"],
-            default: "customer"
+            enum: ["Customer", "Support Engineer", "Admin"],
+            default: "Customer"
         },
 
         refreshToken: {
@@ -42,8 +42,9 @@ const userSchema=new mongoose.Schema(
 
 //hashing password
 userSchema.pre("save", async function (next) {
-    if (!this.isModified("password")) return;
-
+    if (!this.isModified("password")){
+        return;
+    }
     this.password = await bcrypt.hash(this.password, 10);
 });
 

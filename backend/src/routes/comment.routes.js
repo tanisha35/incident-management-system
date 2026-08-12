@@ -4,7 +4,7 @@ import { addComment, getTicketComments } from "../controllers/comment.controller
 
 const router = Router();
 
-router.route("/:ticketId")
+router.route("/number/:ticketNumber/comments")
     .get(verifyJWT, getTicketComments)
     .post(verifyJWT, addComment);
 

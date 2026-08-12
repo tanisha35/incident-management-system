@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { verifyJWT } from "../middleware/auth.middleware.js";
-import { createTicket, getAllTickets, getTicketById, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus, getDashboardStats} from "../controllers/ticket.controller.js";
+import { createTicket, getAllTickets, getTicketByNumber, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus, getDashboardStats} from "../controllers/ticket.controller.js";
 
 const router = Router();
 
@@ -13,17 +13,17 @@ router.route("/")
     .post(verifyJWT, createTicket)
     .get(verifyJWT, getAllTickets);
 
-router.route("/:ticketId")
-    .get(verifyJWT, getTicketById)
+router.route("/number/:ticketNumber")
+    .get(verifyJWT, getTicketByNumber)
     .patch(verifyJWT, updateTicketDetails);
 
-router.route("/:ticketId/assign")
+router.route("/number/:ticketNumber/assign")
     .patch(verifyJWT, assignTicket); 
 
-router.route("/:ticketId/priority")
+router.route("/number/:ticketNumber/priority")
     .patch(verifyJWT, updateTicketPriority);
 
-router.route("/:ticketId/status")
+router.route("/number/:ticketNumber/status")
     .patch(verifyJWT, updateTicketStatus);
 
 

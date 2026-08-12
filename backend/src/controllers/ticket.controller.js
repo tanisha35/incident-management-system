@@ -4,7 +4,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { Ticket } from "../models/ticket.model.js";
 import app from "../app.js";
 import { User } from "../models/user.model.js";
-
+import { Counter } from "../models/counter.model.js";
 const createTicket = asyncHandler(async(req, res)=>{
     const {title, description, category} = req.body;
 
@@ -23,7 +23,20 @@ const createTicket = asyncHandler(async(req, res)=>{
     if(existingTicket){
         throw new ApiError(409, "You already have an active ticket for this issue");
     }
+
+    const counter=await Counter.findOneAndUpdate(
+        {name: "ticket"},
+        {$inc:{sequence:1}},
+        {
+            new:true,
+            upsert:true
+        }
+    );
+
+    const ticketNumber = `INC${counter.sequence}`;
+    
     const ticket = await Ticket.create({
+        ticketNumber,
         title: title.trim(),
         description: description.trim(),
         category,
@@ -86,9 +99,11 @@ const getAllTickets = asyncHandler(async(req,res)=>{
 
 })
 
-const getTicketById = asyncHandler(async(req,res)=>{
-    const {ticketId}=req.params
-    const ticket=await Ticket.findById(ticketId)
+const getTicketByNumber= asyncHandler(async(req,res)=>{
+    const {ticketNumber}=req.params
+    const ticket=await Ticket.findOne({
+        ticketNumber:ticketNumber
+    })
         .populate("createdBy", "fullName email")
         .populate("assignedTo", "fullName email");
     if(!ticket){
@@ -114,10 +129,12 @@ const getTicketById = asyncHandler(async(req,res)=>{
 
 const updateTicketDetails = asyncHandler(async (req, res) => {
 
-    const { ticketId } = req.params;
+    const { ticketNumber } = req.params;
     const { title, description, category } = req.body;
 
-    const ticket = await Ticket.findById(ticketId);
+    const ticket=await Ticket.findOne({
+        ticketNumber:ticketNumber
+    })
 
     if (!ticket) {
         throw new ApiError(404, "Ticket not found");
@@ -169,14 +186,16 @@ const updateTicketDetails = asyncHandler(async (req, res) => {
 });
 
 const assignTicket = asyncHandler(async (req, res) => {
-    const {ticketId}=req.params;
+    const {ticketNumber}=req.params;
     const {assignedTo} = req.body;
 
     if(req.user.role !== "Admin"){
         throw new ApiError(403, "Only admin can assign tickets");
     }
 
-    const ticket=await Ticket.findById(ticketId);
+    const ticket = await Ticket.findOne({
+        ticketNumber
+    });
     if(!ticket){
         throw new ApiError(404, "Ticket not found");       
     }
@@ -212,7 +231,7 @@ const assignTicket = asyncHandler(async (req, res) => {
 })
 
 const updateTicketPriority = asyncHandler(async (req, res) => {
-    const {ticketId} = req.params;
+    const {ticketNumber} = req.params;
     const {priority} = req.body;
 
     const allowedPriorities=[
@@ -226,7 +245,10 @@ const updateTicketPriority = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid Priority");
     }
 
-    const ticket = await Ticket.findById(ticketId);
+    const ticket = await Ticket.findOne({
+        ticketNumber
+    });
+
     if(!ticket){
         throw new ApiError(404, "Ticket not found");
     }
@@ -266,7 +288,7 @@ const updateTicketPriority = asyncHandler(async (req, res) => {
 
 
 const updateTicketStatus = asyncHandler(async (req, res) => {
-    const {ticketId}=req.params;
+    const {ticketNumber}=req.params;
     const {status}=req.body;
 
     const allowedStatus = ["Open", "In Progress", "Resolved", "Closed"];
@@ -275,7 +297,10 @@ const updateTicketStatus = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid status");
     }
 
-    const ticket=await Ticket.findById(ticletId);
+    const ticket = await Ticket.findOne({
+        ticketNumber
+    });
+    
     if(!ticket){
         throw new ApiError(404, "Ticket not found");
     }
@@ -375,4 +400,4 @@ const getDashboardStats = asyncHandler(async (req, res) => {
 })
 
 
-export {createTicket, getAllTickets, getTicketById, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus, getDashboardStats}
+export {createTicket, getAllTickets, getTicketByNumber, updateTicketDetails, assignTicket, updateTicketPriority, updateTicketStatus, getDashboardStats}
