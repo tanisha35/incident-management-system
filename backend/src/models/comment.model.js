@@ -4,7 +4,9 @@ const commentSchema = new mongoose.Schema({
     ticket:{
         type: mongoose.Schema.Types.ObjectId,
         ref: "Ticket",
-        required: true
+        required: true,
+        index:true
+
     },
 
     user:{
@@ -16,7 +18,8 @@ const commentSchema = new mongoose.Schema({
     message:{
         type: String,
         required: true,
-        trim: true
+        trim: true,
+        maxlength: 500
     }
 }, {timestamps: true});
 

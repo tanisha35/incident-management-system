@@ -2,11 +2,22 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { Ticket } from "../models/ticket.model.js";
-import app from "../app.js";
 import { User } from "../models/user.model.js";
 import { Counter } from "../models/counter.model.js";
 const createTicket = asyncHandler(async(req, res)=>{
     const {title, description, category} = req.body;
+    if(category && ![
+    "Network",
+    "Hardware",
+    "Software",
+    "Account",
+    "Other"
+    ].includes(category)){
+    throw new ApiError(
+        400,
+        "Invalid category"
+    );
+    }
 
     if([title, description,].some((field)=>!field || field.trim()==="")){
         throw new ApiError(400, "Title and Description are required");
@@ -111,11 +122,11 @@ const getTicketByNumber= asyncHandler(async(req,res)=>{
     }
 
     if(req.user.role === "Customer" && ticket.createdBy._id.toString() !==req.user._id.toString()){
-        throw new ApiError(403, "You are not authorised to view this ticket");
+        throw new ApiError(403, "You are not authorized to view this ticket");
     }
 
     else if(req.user.role==="Support Engineer" && ticket.assignedTo && ticket.assignedTo._id.toString()!==req.user._id.toString()){
-        throw new ApiError(403, "You are not authorised to view this ticket");
+        throw new ApiError(403, "You are not authorized to view this ticket");
     }
 
     return res.status(200).json(
@@ -131,6 +142,17 @@ const updateTicketDetails = asyncHandler(async (req, res) => {
 
     const { ticketNumber } = req.params;
     const { title, description, category } = req.body;
+
+    if(
+        (!title || title.trim()==="") &&
+        (!description || description.trim()==="") &&
+        (!category || category.trim()==="")
+    ){
+        throw new ApiError(
+            400,
+            "At least one valid field is required to update"
+        );
+    }
 
     const ticket=await Ticket.findOne({
         ticketNumber:ticketNumber
@@ -161,6 +183,26 @@ const updateTicketDetails = asyncHandler(async (req, res) => {
         );
     }
 
+    if(category){
+        const allowedCategories=[
+            "Network",
+            "Hardware",
+            "Software",
+            "Account",
+            "Other"
+        ];
+
+        if(!allowedCategories.includes(category.trim())){
+            throw new ApiError(
+                400,
+                "Invalid category"
+            );
+        }
+
+        ticket.category = category.trim();
+    }
+
+
     if (title) {
         ticket.title = title.trim();
     }
@@ -169,9 +211,6 @@ const updateTicketDetails = asyncHandler(async (req, res) => {
         ticket.description = description.trim();
     }
 
-    if (category) {
-        ticket.category = category;
-    }
 
     await ticket.save();
 
@@ -217,7 +256,13 @@ const assignTicket = asyncHandler(async (req, res) => {
     ticket.assignedTo = eng._id;
     ticket.status="In Progress";
 
+    
     await ticket.save();
+
+    await ticket.populate(
+    "assignedTo",
+    "fullName email"
+    );
 
     return res.status(200).json(
         new ApiResponse(

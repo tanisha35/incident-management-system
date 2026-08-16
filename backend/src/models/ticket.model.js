@@ -1,24 +1,26 @@
 import mongoose from "mongoose";
-import { User } from "./user.model.js";
 
 const ticketSchema = new mongoose.Schema(
     {
         ticketNumber: {
             type: String,
             unique: true,
-            required: true
+            required: true,
+            index: true
         },
 
         title:{
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 100
         },
 
         description:{
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 1000
         },
 
         status:{
@@ -42,13 +44,15 @@ const ticketSchema = new mongoose.Schema(
         createdBy:{
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
-            required: true
+            required: true,
+            index: true
         },
 
         assignedTo:{
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
-            default: null
+            default: null,
+            index: true
 
         },
 

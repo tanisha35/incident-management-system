@@ -7,56 +7,47 @@ import jwt from "jsonwebtoken"
 const generateAccessAndRefreshTokens=async(userId)=>{
     try {
         const user=await User.findById(userId);
+        if(!user){
+            throw new ApiError(404, "User not found");
+        }
 
         const accessToken=user.generateAccessToken();
         const refreshToken=user.generateRefreshToken();
 
         user.refreshToken=refreshToken;
 
-        await user.save({validateBeforeSave:false});
+        await user.save();
 
         return {accessToken, refreshToken};
     } 
     catch (error) {
         throw new ApiError(
-            500, "Something went wrong while generating access and refresh tokens"
+            500, error?.message || "Something went wrong while generating access and refresh tokens"
         );
     }
 }
 
 const registerUser=asyncHandler(async(req, res)=>{
-    const {fullName, email, password, role} = req.body;
+    const {fullName, email, password} = req.body;
 
-    if([fullName, email, password, role].some(
+    if([fullName, email, password].some(
         (field)=> !field || field.trim()==="")
     ){
         throw new ApiError(400, "All fields are required");
     }
 
-    const allowedRoles= [
-        "Customer",
-        "Support Engineer",
-        "Admin"
-    ];
 
-    if(!allowedRoles.includes(role)){
-        throw new ApiError(400, "Invalid role");
-    }
-
-    
-
-    const existingUser=await User.findOne({email:email.toLowerCase()})
+    const existingUser=await User.findOne({email:email.trim().toLowerCase()})
     if(existingUser){
         throw new ApiError(409, "User with email already exists");
     }
 
     const user=await User.create({
         fullName,
-        email:email.toLowerCase(),
+        email:email.trim().toLowerCase(),
         password,
-        role
+        role: "Customer"
     })
-
 
     const createdUser=await User.findById(user._id).select("-password -refreshToken");
 
@@ -82,7 +73,7 @@ const loginUser = asyncHandler(async(req,res)=>{
     }
 
     const user=await User.findOne({
-        email:email.toLowerCase()
+        email:email.trim().toLowerCase()
     });
 
     if(!user){
@@ -109,7 +100,7 @@ const loginUser = asyncHandler(async(req,res)=>{
     .json(
         new ApiResponse(200,
             {
-                user: loggedInUser, accessToken, refreshToken
+                user: loggedInUser, accessToken
             },
             "User logged in Successfully"
         )
@@ -139,6 +130,7 @@ const logoutUser = asyncHandler(async(req,res)=>{
     .json(
         new ApiResponse(200, {}, "User Logged Out Successfully")
     );
+
 });
 
 const refreshAccessToken=asyncHandler(async(req, res)=>{
@@ -158,7 +150,7 @@ const refreshAccessToken=asyncHandler(async(req, res)=>{
             throw new ApiError(401, "Invalid refresh Token");
         }
 
-       if(incomingRefreshToken!=user.refreshToken){
+       if(incomingRefreshToken!==user.refreshToken){
         throw new ApiError(401, "refresh token is expired or used");
        }
 
@@ -174,14 +166,13 @@ const refreshAccessToken=asyncHandler(async(req, res)=>{
        .json(
         new ApiResponse(200, {
             accessToken,
-            refreshToken: newRefreshToken
         },
         "Access token refreshed successfully"
         )
        );
     } 
     catch (error) {
-        throw new ApiError(401, error?.message ||" Inavlid refresh Token");
+        throw new ApiError(401, "Inavlid or expired refresh Token");
     }
 })
 
@@ -200,7 +191,14 @@ const changeCurrentPassword=asyncHandler(async(req, res)=>{
     if (!oldPass || !newPass) {
         throw new ApiError(400, "Both old and new passwords are required");
     }
+
+    if(newPass.length <6){
+        throw new ApiError(400, "New password must be at least 6 characters")
+    }
     const user=await User.findById(req.user?._id);
+    if(!user){
+        throw new ApiError(404,"User not found");
+    }
 
     const isPasswordValid = await user.isPasswordCorrect(oldPass);
 
@@ -210,7 +208,7 @@ const changeCurrentPassword=asyncHandler(async(req, res)=>{
 
     user.password=newPass;
 
-    await user.save({validateBeforeSave:false});
+    await user.save();
 
     return res.status(200).json(
         new ApiResponse(
@@ -229,7 +227,7 @@ const updateAccountDetails = asyncHandler(async(req,res)=>{
     }
 
     const existingUser = await User.findOne({
-        email: email.toLowerCase(),
+        email: email.trim().toLowerCase(),
         _id: { $ne: req.user._id }
     });
 
@@ -276,10 +274,94 @@ const getAllSupportEngineers = asyncHandler(async (req, res) => {
     )
 })
 
+const createSupportEngineer = asyncHandler(async (req, res) => {
+    if(req.user.role!=="Admin"){
+        throw new ApiError(403, "Only admin can create support engineers")
+    }
+
+    const {fullName, email, password}=req.body;
+
+    if([fullName, email, password].some(
+        (field)=> !field || field.trim()==="")
+    ){
+        throw new ApiError(400, "All fields are required");
+    }
+
+
+    const existingUser=await User.findOne({email:email.toLowerCase()})
+    if(existingUser){
+        throw new ApiError(409, "User with email already exists");
+    
+    }
+    const supportEngineer=await User.create({
+        fullName,
+        email:email.trim().toLowerCase(),
+        password,
+        role: "Support Engineer"
+    })
+
+    const createdSupportEngineer=await User.findById(supportEngineer._id).select("-password -refreshToken");
+
+    if(!createdSupportEngineer){
+        throw new ApiError(500, "Something went wrong while registering the user");
+
+    }
+
+    return res.status(201).json(
+        new ApiResponse(
+            201,
+            createdSupportEngineer,
+            "Support engineer registered successfully"
+        )
+    );
+});
+
+
+const createAdmin = asyncHandler(async (req, res) => {
+    if(req.user.role!=="Admin"){
+        throw new ApiError(403, "Only admin can create admins")
+    }
+
+    const {fullName, email, password}=req.body;
+
+    if([fullName, email, password].some(
+        (field)=> !field || field.trim()==="")
+    ){
+        throw new ApiError(400, "All fields are required");
+    }
+
+
+    const existingUser=await User.findOne({email:email.toLowerCase()})
+    if(existingUser){
+        throw new ApiError(409, "User with email already exists");
+    
+    }
+    const admin=await User.create({
+        fullName,
+        email:email.trim().toLowerCase(),
+        password,
+        role: "Admin"
+    })
+
+    const createdAdmin=await User.findById(admin._id).select("-password -refreshToken");
+
+    if(!createdAdmin){
+        throw new ApiError(500, "Something went wrong while registering the user");
+
+    }
+
+    return res.status(201).json(
+        new ApiResponse(
+            201,
+            createdAdmin,
+            "Admin registered successfully"
+        )
+    );
+});
 
 
 
-export {registerUser, loginUser, logoutUser, refreshAccessToken, getCurrentUser, changeCurrentPassword, updateAccountDetails, getAllSupportEngineers};
+export {registerUser, loginUser, logoutUser, refreshAccessToken, getCurrentUser, changeCurrentPassword, updateAccountDetails, getAllSupportEngineers, createSupportEngineer, createAdmin };
 
 
 

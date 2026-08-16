@@ -7,7 +7,8 @@ const userSchema=new mongoose.Schema(
         fullName:{
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 50
         },
 
         email:{
@@ -15,12 +16,17 @@ const userSchema=new mongoose.Schema(
             required: true,
             trim: true,
             unique: true,
-            lowercase: true
+            lowercase: true,
+            match: [
+                /^\S+@\S+\.\S+$/,
+                "Please enter a valid email"
+            ]
         },
 
         password: {
             type: String,
-            required: true
+            required: true,
+            minlength: 6
         },
 
         role: {
