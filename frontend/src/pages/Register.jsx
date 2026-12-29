@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { registerUser } from "../features/auth/authService";
 
+import { Link } from "react-router-dom";
 
 function Register() {
     const [message, setMessage] = useState("");
@@ -132,7 +133,10 @@ function Register() {
                     >
                         {loading ? "Registering..." : "Register"}
                     </button>
-
+                    <p>
+                        Already have an account?{" "}
+                        <Link to="/login">Login here</Link>
+                    </p>
                 </form>
             </div>
         </div>

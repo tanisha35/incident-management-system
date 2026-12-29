@@ -1,9 +1,12 @@
-
 import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { login } from "../features/auth/authSlice";
 import { loginUser } from "../features/auth/authService";
 import { useSelector } from "react-redux";
+
+import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+
 function Login() {
 
     const [message, setMessage] = useState("");
@@ -16,6 +19,7 @@ function Login() {
     });
 
     const dispatch = useDispatch();
+    const navigate = useNavigate();
 
     const authStatus = useSelector((state) => state.auth);
 
@@ -29,8 +33,18 @@ function Login() {
         try {
             const response = await loginUser(formData);
             
-            dispatch(login(response.data.user));
+            const user = response.data.user;
 
+            dispatch(login(user));
+
+            if (user.role === "Customer") {
+                navigate("/customer");
+            } else if (user.role === "Support Engineer") {
+                navigate("/engineer");
+            } else if (user.role === "Admin") {
+                navigate("/admin");
+            }
+            
             setMessage(response.message);
 
             console.log("Login successful", response);
@@ -113,6 +127,12 @@ function Login() {
                     >
                         {loading ? "Logging in..." : "Login"}
                     </button>
+
+                    <p>
+                        Don't have an account?{" "}
+                        <Link to="/register">Register here</Link>
+                    </p>
+
                 </form>
             </div>
         </div>

@@ -17,5 +17,10 @@ const getCurrentUser = async () => {
     return response.data;
 };
 
+const logoutUser = async () => {
+    const response = await api.post("/users/logout");
+    return response.data;
+};
 
-export { registerUser, loginUser, getCurrentUser  };
+
+export { registerUser, loginUser, getCurrentUser, logoutUser };
